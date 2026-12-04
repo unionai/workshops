@@ -8,7 +8,7 @@ and streamed from there straight to the GPU on every cold start, so a restart ne
 Hub. The app scales to zero when idle and comes back on the first request.
 
 On Union the prefetch also registers the weights as a model artifact named after the repo
-(`Qwen3.5-4B`, versioned by the Hugging Face commit), and the app binds to that artifact by name:
+(`Qwen3-5-4B`: dots become dashes; versioned by the Hugging Face commit), and the app binds to that artifact by name:
 the deployment records exactly which version it serves. On open-source Flyte there is no registry,
 and the app points at the prefetch run's output instead: the same files, no card.
 
@@ -24,6 +24,7 @@ What the flags do:
 from __future__ import annotations
 
 import os
+import re
 
 import flyte
 import flyte.app
@@ -33,6 +34,7 @@ from flyteplugins.vllm import VLLMAppEnvironment
 from config import API_KEY, APP_NAME, ARTIFACTS, GPU, MODEL, MODEL_ID, SECRETS, SHAPES
 
 MAX_MODEL_LEN = int(os.getenv("MAX_MODEL_LEN", "32768"))
+BASE_ARTIFACT = re.sub(r"[^A-Za-z0-9_-]", "-", MODEL.rsplit("/", 1)[-1])  # the artifact flyte.prefetch registers: Qwen3-5-4B
 
 vllm_app = VLLMAppEnvironment(
     name=APP_NAME,
@@ -85,9 +87,9 @@ def deploy():
         print(f"Prefetched. Reuse with: PREFETCH_RUN={run_name} python serve.py")
 
     model_path = flyte.app.RunOutput(type="directory", run_name=run_name)
-    if ARTIFACTS and _has_registry(MODEL.rsplit("/", 1)[-1]):
-        model_path = flyte.app.ArtifactValue(name=MODEL.rsplit("/", 1)[-1], type="directory")
-        print(f"Binding to the model artifact {MODEL.rsplit('/', 1)[-1]} (Union registry)")
+    if ARTIFACTS and _has_registry(BASE_ARTIFACT):
+        model_path = flyte.app.ArtifactValue(name=BASE_ARTIFACT, type="directory")
+        print(f"Binding to the model artifact {BASE_ARTIFACT} (Union registry)")
     print(f"Deploying {MODEL_ID} on {GPU}…")
     app = flyte.serve(vllm_app.clone_with(name=vllm_app.name, model_path=model_path, model_hf_path=None))
     print(f"Console:  {app.url}")
