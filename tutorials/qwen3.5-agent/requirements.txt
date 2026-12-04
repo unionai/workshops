@@ -1,0 +1,5 @@
+flyte>=2.12
+python-dotenv
+langgraph>=0.4
+langchain-openai>=0.3
+langchain-anthropic>=0.3

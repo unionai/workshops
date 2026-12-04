@@ -21,7 +21,28 @@ for every new model, and this one is the endpoint the other three use.
 
 ## Results
 
-RESULTS_PENDING
+Measured on the Union demo cluster (2026-10-30), Qwen3.5-4B on one L40S, vLLM 0.26, 32k context,
+app `qwen35-4b-vllm` (prefetch run `u2dmkrgt2tqwr26gqlw4`). 16 requests, 8 concurrent, 512 max tokens:
+
+| | Thinking off | Thinking on |
+|---|---|---|
+| Sanity set correct (12 questions, scored by regex) | 11 / 12 | 12 / 12 |
+| Sanity: seconds / output tokens per question | 0.25 s / 3.4 | 2.88 s / 191 |
+| Aggregate throughput | 383 tokens/s | 536 tokens/s |
+| Per-request generation speed | 69 tokens/s | 69 tokens/s |
+| Time to first token | 0.12 s | 0.12 s |
+| Seconds per request | 3.6 s | 7.6 s |
+| Output tokens per request | 241 | 512 (hit the cap) |
+
+Runs: `sanity` `u5wtrsncjcfzpx49zv78` (12/12 on its first pass), `compare` `ux85z9hhxf257bxxrcbk`. The chat UI (`app_gradio.py`, app `qwen35-4b-vllm-chat`) deployed next to it and answered over HTTP on the first request.
+
+Two things the table says that the model card does not. The endpoint answers the short factual
+questions in a quarter of a second with three tokens, and thinking turns that into three seconds and
+190 tokens for one more correct answer: on this kind of question thinking is a cost, not a feature,
+and it should be a per-request decision. And at 8 concurrent requests one L40S sustains 69 tokens/s
+per stream either way; thinking raises the aggregate only because every request runs to the cap.
+The 11 vs 12 across two `sanity` runs is sampling (vLLM uses the model's default temperature), which
+is why the score is reported with the run name rather than as a fact about the model.
 
 ## How it works
 
@@ -180,7 +201,7 @@ card for its vLLM parser flags and edit `extra_args` in `serve.py` if they diffe
 ## Union or open-source Flyte
 
 Everything here runs on open-source Flyte. On Union the prefetch also registers the weights as a
-model artifact named after the repo (`Qwen3.5-4B`, versioned by the Hugging Face commit), and
+model artifact named after the repo (`Qwen3-5-4B`, dots become dashes, versioned by the Hugging Face commit), and
 `serve.py` binds the app to that artifact by name, so the deployment records exactly which version
 it serves and a re-prefetch never swaps weights under a running app. Without a registry the app
 points at the prefetch run's output: the same files. `ARTIFACTS=0` forces the fallback.
