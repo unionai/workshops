@@ -367,7 +367,11 @@ async def run_eval(model: str, n: int = 120, dataset: str = "v1") -> str:
 @tool
 @cpu_env.task(retries=2, report=True)
 async def run_eval_cpu(model: str, n: int = 120, dataset: str = "v1") -> str:
-    """Same as run_eval but on a small CPU node: no GPU needed, cheaper, slower per ticket. Sensible for models marked small enough for CPU. Latency here is CPU latency, not the GPU number the request asks for."""
+    """Same as run_eval but on a small CPU node: no GPU needed, cheaper, slower per ticket. Only for models marked small enough for CPU (and fine-tunes of them). Latency here is CPU latency, not the GPU number the request asks for."""
+    base = _base_of(model) or next((cid for cid, c in CANDIDATES.items() if c["hf"].lower() == model.lower()), None)
+    if base in CANDIDATES and not CANDIDATES[base].get("cpu_ok"):
+        # The CPU node is sized for the small models; a bigger one would run out of memory.
+        return f"run_eval_cpu skipped: {model} is not small enough for the CPU node. Use run_eval for it."
     return await _eval(model, n, dataset)
 
 
@@ -736,7 +740,11 @@ async def _deploy(app_env, expect_version: str, timeout_s: int = 900) -> str:
         )
 
     endpoint = reach(App.get(APP_NAME).endpoint)
-    for _ in range(12):  # the new revision is ready; confirm it is the one answering
+    # The new revision reports ready; confirm it is the one answering. The status can turn ready
+    # while the new pod still waits for a node (tryv2 took over 2 minutes), so this shares the
+    # deploy's deadline (at least 5 more minutes) instead of a fixed number of tries.
+    confirm_until = max(deadline, time.time() + 300)
+    while time.time() < confirm_until:
         try:
             info = httpx.get(endpoint + "/", timeout=60).json()
             if info.get("load_error"):
