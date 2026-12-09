@@ -90,7 +90,10 @@ SHAPES = {
     # The pod only proxies a process on the Mac; the request reserves devbox capacity, not the
     # work. Size the run by the Mac's memory instead (the 1.5B LoRA peaks around 12 GB).
     "apple": flyte.Resources(cpu=1, memory="2Gi", gpu="AppleSilicon"),
-    "cpu": flyte.Resources(cpu=2, memory="8Gi", disk="20Gi"),
+    # CPU evals only take the models marked cpu_ok (360M and smaller), which peak around 2 GB.
+    # 2 CPU / 4Gi is what the router app serves them on, and it fits the smaller CPU nodes of
+    # hosted clusters such as tryv2 (8Gi sat in WAITING_FOR_RESOURCES there for hours).
+    "cpu": flyte.Resources(cpu=2, memory="4Gi", disk="10Gi"),
 }
 if ACCELERATOR not in SHAPES:
     raise ValueError(f"ACCELERATOR={ACCELERATOR!r}; choose one of {list(SHAPES)}")
