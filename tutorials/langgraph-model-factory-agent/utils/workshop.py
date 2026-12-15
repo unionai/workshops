@@ -84,6 +84,43 @@ def run(task, *, local: bool = False, **kwargs):
     return _first(r.outputs())
 
 
+def runs_of(task_name: str) -> set[str]:
+    """The names of the recent runs of a task: take this before something fires a trigger."""
+    import flyte
+    from flyte.remote import Run
+
+    flyte.init_from_config(_config_path(ROOT), root_dir=ROOT)
+    return {r.name for r in Run.listall(task_name=task_name, sort_by=("created_at", "desc"), limit=20)}
+
+
+def wait_for_trigger(task_name: str, seen: set[str], *, timeout_s: int = 1800):
+    """Wait for the run a trigger launches: the first run of `task_name` not in `seen` (from `runs_of`).
+
+    Prints its URL as soon as it appears, waits for it to finish, and returns its outputs. A
+    trigger fires a minute or so after its artifact lands; the run itself takes as long as the work.
+    """
+    from flyte.remote import Run
+
+    deadline = time.time() + timeout_s
+    print(f"waiting for the trigger to start {task_name} ...")
+    while time.time() < deadline:
+        new = [r for r in Run.listall(task_name=task_name, sort_by=("created_at", "desc"), limit=20) if r.name not in seen]
+        if new:
+            r = new[-1]  # the oldest new one: the run our publish fired
+            print(f"run {r.name}: {r.url}")
+            while time.time() < deadline:
+                r = Run.get(r.name)
+                if r.done():
+                    phase = str(r.action.phase).rsplit(".", 1)[-1]
+                    print(f"phase: {phase}")
+                    return _first(r.outputs()) if phase == "SUCCEEDED" else None
+                time.sleep(15)
+            break
+        time.sleep(15)
+    print(f"gave up after {timeout_s}s; check the runs list in the UI")
+    return None
+
+
 LAST_LOCAL_RUN: Path | None = None  # the metadata folder of the last local run (its reports)
 
 

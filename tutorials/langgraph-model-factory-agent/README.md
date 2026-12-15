@@ -241,7 +241,7 @@ What you need on your machine, by path:
 | Python packages | `requirements.txt` | `requirements.txt` | `requirements-local.txt` (adds torch, transformers, peft, trl) |
 | GPU | the cluster's T4s | the Mac's GPU (Apple Silicon), else CPU | Colab's T4, a Mac's GPU, else CPU |
 | Model API key | as a Union secret | as a devbox secret | in `.env` or the environment |
-| Disk | | ~10 GB: the devbox image, the task images, the model weights | ~5 GB of models in `~/.cache/huggingface` |
+| Disk | | ~10 GB to start (the devbox image, the task images, the model weights); every step plus the bake-off grows it to ~100 GB, see below | ~5 GB of models in `~/.cache/huggingface` |
 
 In every case, start here:
 
@@ -276,8 +276,7 @@ flyte create config --devbox              # writes .flyte/config.yaml pointing a
 # keeping a cluster config too? write this one elsewhere and pass it with -c on every command:
 #   flyte create config --devbox -o .flyte/config.devbox.yaml;  flyte -c .flyte/config.devbox.yaml run ...
 #   (the SDK reads .flyte/config.yaml before the FLYTECTL_CONFIG variable, so exporting it does nothing here)
-flyte create secret anthropic-api-key --value sk-ant-...
-echo "ANTHROPIC_API_KEY_SECRET_NAME=anthropic-api-key" >> .env
+flyte create secret ANTHROPIC_API_KEY --value sk-ant-...   # the same name as on the cluster; OPENAI_API_KEY too for GPT
 flyte run model_factory.py model_factory --fine_tune_too      # same commands as the cluster
 ```
 
@@ -330,6 +329,18 @@ The 0.5B LoRA needs about 8 GB of unified memory; the 1.5B several times that. O
 16 GB Mac, give step 2 `--candidates_to_screen 2 --max_fine_tunes 1`, or let the engineer
 screen everything and watch the encoder win on a few hundred megabytes. The notebook
 works against a devbox as well: skip its "connect to the cluster" cell.
+
+Disk is the other limit, and the devbox fails in a confusing way when it runs out: the UI
+returns 503 and runs die with `Service Unavailable`, because Kubernetes evicts the Flyte
+pod under disk pressure. Two things fill Docker's disk. The devbox's object store logs a
+line per request (tens of GB in a bake-off hour), so quiet it once after every
+`flyte start devbox`; and the local image builder keeps its cache until you prune it:
+
+```bash
+docker exec flyte-devbox kubectl set env deployment/rustfs -n flyte RUSTFS_LOG_LEVEL=warn RUST_LOG=warn
+docker buildx prune --builder flytex -af     # the builder cache; safe, it rebuilds what it needs
+docker exec flyte-devbox df -h /             # free space in Docker's disk; the full sweep writes ~100 GB
+```
 
 </details>
 
