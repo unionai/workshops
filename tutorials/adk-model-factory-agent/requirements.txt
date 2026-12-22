@@ -1,0 +1,15 @@
+# Keep in sync with the image in config.py.
+flyte[tui]>=2.17
+flyteplugins-agents-google>=2.17  # brings google-adk: the agent loop, sessions, tools
+litellm  # ADK's bridge to non-Gemini models: Claude, GPT, a vLLM endpoint
+python-dotenv
+# router_app.py imports FastAPI at module scope and tools.py imports router_app, so `flyte deploy`
+# and `flyte run` need it locally too (the image already has it).
+fastapi
+httpx
+# The notebook's source viewer.
+pygments
+# serve_model.py only (deploys the vLLM app; the agent itself does not need it).
+flyteplugins-vllm>=2.8.1
+# Step 11 only: `flyte fork` (replay a failed run with your fixed code). Your machine only, not the image.
+flyteplugins-union>=0.8.1
